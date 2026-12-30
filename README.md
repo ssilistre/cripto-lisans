@@ -1,138 +1,95 @@
 # Kripto Lisans Paneli
 
-> NFT (ERC-721) tabanlı yazılım / dijital ürün lisans paneli. Lisansları zincirde
-> üret, alıcının kendi cüzdanına **lazy-mint** ile bastır, NFT gibi **devret** ve
-> herhangi bir yazılımdan **doğrula**.
+Yazılımını mağazada listele, alıcının cüzdanına devredilebilir bir ERC-721 lisansı ver ve ürünün içinden lisansın hâlâ geçerli olup olmadığını denetle.
 
-**Stack:** Fat-Free Framework (F3) · PHP 8.3+ · Ethereum (ethers.js + MetaMask) · SQLite/MySQL
+[Yerel kurulum](#yerel-kurulum) · [API örnekleri](#api-örnekleri) · [Entegrasyon rehberi](docs/integration.md)
 
-<sub>PHP hiçbir private key tutmaz. Tüm zincir *yazma* işlemleri (mint / transfer /
-voucher imzası) tarayıcıda MetaMask ile yapılır; sunucu yalnızca imza *doğrular*
-(SIWE) ve zinciri JSON-RPC ile *okur*.</sub>
+Mağazadaki **Veri Panosu** 30 günlük, **Başlangıç Şablonu** ise süresiz bir lisans örneği. Uygulama her ikisinde de lisansın güncel sahibini ve geçerliliğini sorgulayabilir.
 
----
+<details>
+<summary>Örnek ürünleri mağazada gör</summary>
 
-## Ekran görüntüleri
+![Veri Panosu ve ücretsiz Başlangıç Şablonu için fiyat, süre ve satın alma seçenekleri](docs/screenshots/02-store.png)
 
-|  |  |
-|---|---|
-| ![Ana sayfa](docs/screenshots/03-home.png) | ![Mağaza](docs/screenshots/02-store.png) |
-| **Ana sayfa** — sahiplik anlatımı, "nasıl çalışır" | **Mağaza** — public ürün kataloğu, tek-tık satın al |
-| ![Yönetim paneli](docs/screenshots/04-admin-dashboard.png) | ![Ürün yönetimi](docs/screenshots/05-admin-products.png) |
-| **Yönetim** — genel bakış + istatistikler | **Ürünler** — ürün ekle, müşteriye lisans üret |
-| ![Ağ ve kontrat](docs/screenshots/06-admin-network.png) | ![Kurulum sihirbazı](docs/screenshots/01-install-wizard.png) |
-| **Ağ & Kontrat** — tek-tık kontrat deploy | **Kurulum** — `.env`'siz sihirbaz + kurulum kodu |
+Görseldeki TL fiyatı örnek veridir. Mağazadaki iptal ifadesine rağmen sözleşme, yöneticiye lisans iptali yetkisi verir.
 
----
+[Diğer panel ekranları](docs/screenshots/)
 
-## Özellikler
+</details>
 
-- **Cüzdan girişi (SIWE)** — Sign-In With Ethereum, şifre yok.
-- **Lazy-mint voucher** — admin EIP-712 ile imzalar, müşteri kendi gas'ıyla `redeem()` eder.
-- **Devredilebilir lisans** — `transferFrom` ile başka cüzdana geçer.
-- **Doğrulama API** — `GET /api/verify?token_id=…` → zincirden `isValid`/`ownerOf`/`expiry`.
-- **Cüzdan-bazlı erişim kontrolü** — `/api/access` ile ürün yazılımı "bu cüzdanın geçerli lisansı var mı?" sorar.
-- **Kurulum sihirbazı** — `.env` elle yazmadan tarayıcıdan kurulum.
-- **Tek-tık kontrat deploy** — panelden MetaMask ile kendi lisans kontratını deploy et.
-- **Mağaza + admin paneli** — ürün yönetimi, ücretsiz/kripto satış, SMTP e-posta.
-- **Çoklu dil entegrasyon istemcisi** — hazır `license.php` / `.py` / `.go` / `.cs` indirilebilir.
+## Yerel kurulum
 
-## Güvenlik
-
-Sunucu tarafı sertleştirmeler:
-
-- **CSRF** koruması (form + `fetch`) tüm state-değiştiren, cookie-authed uçlarda.
-- **Session** cookie `HttpOnly` + `SameSite=Lax` + `Secure` (HTTPS'te oto) + strict session-id.
-- **CSP header'ları** — `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`.
-- **Kurulum kilidi** — ilk kurulum, sunucuda üretilen tek-kullanımlık `setup_token` ister ("ilk ziyaretçi admin olur" yarışını kapatır).
-- **Rate-limit** public uçlarda + `challenges` tablosu otomatik temizlenir.
-- **SVG upload kapalı** (stored-XSS), `.env` `0600` + newline-injection koruması.
-- Parametreli SQL (injection yok), `DEBUG=0` default (stack trace sızmaz).
-
-## Hızlı başlangıç (lokal)
+PHP 8.3+ ile `gmp`, `curl`, `pdo`, `json`, `mbstring` ve seçtiğin veritabanı için `pdo_sqlite` veya `pdo_mysql` gerekir. Cüzdanla girişte kullanılan `gmp` eklentisinin etkin olduğunu kontrol et. [PHP bağımlılıkları](composer.json) `vendor/` ile birlikte gelir. Yeni kurulumda Composer çalıştırman gerekmez.
 
 ```bash
-git clone https://github.com/unkownpr/cripto-lisans.git
+git clone https://github.com/ssilistre/cripto-lisans.git
 cd cripto-lisans
 php -S localhost:8080 -t public
 ```
 
-`vendor/` repoda gömülü — **composer'a gerek yok**. (Bağımlılıkları güncellemek
-istersen `composer install` çalıştırabilirsin.)
+1. `http://localhost:8080/install` adresini aç. İlk ziyarette oluşan `data/setup_token.txt` dosyasındaki tek kullanımlık kodu kendi kurulum ekranına gir. Kodu paylaşma.
+2. Site adını ve URL’yi kontrol et. **MetaMask’ı bağla** ile seçtiğin cüzdan yönetici olur.
+3. Yerelde SQLite seçebilir veya MySQL bilgilerini girip **Bağlantıyı test et** düğmesini kullanabilirsin. Ağ ayarlarını sonraya bırakmak için zincir adımını boş geç.
+4. **Kurulumu tamamla** düğmesine bas. [Sihirbaz](app/Controllers/InstallController.php) tabloları oluşturur, `.env` dosyasını yazar, `data/installed.lock` ile kurulumu kilitler ve kurulum kodunu siler.
 
-Tarayıcıda `http://localhost:8080` → sihirbaz açılır. Kurulum kodunu
-`data/setup_token.txt`'den al, MetaMask'ı bağla, bitir.
+<details>
+<summary>Paylaşımlı sunucuda kurulum ve dosya izinleri</summary>
 
-## Kurulum sihirbazı
+- cPanel veya Plesk’te PHP sürümünü ve eklentileri kontrol et. ZIP ya da Git ile gelen projenin tamamını `vendor/` dahil yükle. Bağımlılıkları kilit dosyasından tekrar kurman gerekirse proje kökünde `composer install` çalıştır.
+- Alan adının web kökünü yalnızca `public/` dizinine ayarla. `app/`, `data/` ve `.env` web kökünün dışında kalmalı. Apache için [yönlendirme kuralları](public/.htaccess) depoda.
+- PHP’ye `data/` ve `tmp/` dizinlerine yazma, kurulum sırasında proje kökünde `.env` oluşturma izni ver. Sihirbaz `.env` ve kurulum kodu için `0600` iznini ayarlamayı dener. Sunucudaki izinleri kontrol et.
+- Kendi alan adında `/install` sayfasını aç ve yukarıdaki adımları izle. Sonrasında site ve SEO ayarları `/admin/site`, SMTP ayarları `/admin/mail` altında.
 
-`.env` elle yazmana gerek yok. Sihirbaz sırayla:
+</details>
 
-1. **Kurulum kodu** — `data/setup_token.txt` içeriğini gir (güvenlik gate'i).
-2. **Site** adı + URL (URL oto-algılanır).
-3. **Admin cüzdanı** — MetaMask bağla, adres oto-dolar.
-4. **Veritabanı** — SQLite (sıfır-config) veya MySQL.
-5. **Zincir** — RPC + kontrat (boş bırakılabilir, sonra `/admin/network`'ten girilir).
+## Üründen lisansa
 
-Bitince `.env` (`0600`) yazılır, kurulum kilitlenir, `setup_token` silinir.
+**Ağı seç.** `/admin/network` ekranında ağ, RPC adresi ve sözleşme adresini ayarla. Mevcut bir sözleşmeyi kullanabilir veya **Kontratı kur** ile [LicenseNFT](contracts/LicenseNFT.sol) sözleşmesini MetaMask üzerinden yayımlayabilirsin. Deneme için Sepolia’yı seçebilirsin. Cüzdanla panelin aynı ağı kullandığını kontrol et. Sözleşme dağıtımı, lisans basımı ve devir ağ ücreti gerektirir.
 
-Sihirbaz sonrası panelden düzenlenebilir: SMTP → `/admin/mail`, zincir/kontrat →
-`/admin/network` (tek-tık deploy), site/SEO → `/admin/site`.
+**Lisansı hazırla.** `/admin/products` ekranında süreyi ve fiyatı belirleyip **Ürünü kaydet**’e bas. **Lisans oluştur** ile alıcıya özel bir belgeyi (voucher) MetaMask’ta imzala. Panel bir teslim bağlantısı üretir. NFT, alıcı bu bağlantıdan `redeem` işlemini onayladığında basılır. Alıcı, ücretsiz üründe bile ağ ücretini öder.
 
-## Gereksinimler
+**Devri izle.** Kullanıcı `/licenses` ekranında lisanslarını görür ve `transferFrom` ile başka bir cüzdana devredebilir. Uygulama sonraki kontrolde güncel sahibi sorgulamalı. `/store` üzerinden gelen ücretsiz veya kripto ödemeli siparişler, otomatik imza kapalıyken yönetici imzasını bekler. Stripe üzerinden ödeme henüz desteklenmiyor.
 
-- **PHP 8.3+** — eklentiler: `gmp`, `curl`, `pdo`, `json`, `mbstring`
-  > `gmp` **zorunlu** (imza doğrulama = login onunla çalışır). Shared hosting'de sık kapalı gelir; açtır.
-- Composer (yerelde bağımlılık kurmak için)
-- MetaMask + hedef ağda biraz gas (test için Sepolia + [faucet](https://sepoliafaucet.com))
-- Bir RPC endpoint (Alchemy / Infura / public node)
+## API örnekleri
 
-## Paylaşımlı hosting'e kurulum (cPanel / Plesk — composer'sız)
-
-Sunucuda `composer install` çalıştıramıyorsan sorun yok — `vendor/` repoda gömülü:
-
-1. **Repoyu indir + yükle.** GitHub'dan ZIP indir (*Code → Download ZIP*) ya da
-   `git clone`, sonra tüm projeyi FTP/File Manager ile at. `vendor/` içinde geldiği
-   için sunucuda composer'a gerek yok.
-2. **PHP 8.3+ seç** — cPanel: *MultiPHP Manager* · Plesk: *Hosting Settings*.
-3. **Eklentileri aç** — `gmp` + `curl` (cPanel *Select PHP Version → Extensions*).
-4. **Docroot → `public/`** — domain'i projenin `public/` klasörüne yönlendir
-   (subdomain/addon domain'de *Document Root* ayarı en temizi). `app/`, `data/`,
-   `.env` asla web-kök altında olmamalı.
-5. **Yazma izinleri** — `data/` ve `tmp/` → `755`; proje kökü `.env` için yazılabilir.
-6. `/install` → `data/setup_token.txt`'yi File Manager'dan aç → kodu gir → kur.
-
-## Doğrulama API
+Kurulumdan sonra ikinci terminalde `123` yerine sorgulamak istediğin lisans numarasını yaz.
 
 ```bash
-curl "https://panel.example.com/api/verify?token_id=123"
-# → {"valid":true,"token_id":"123","owner":"0x…","expiry":0,"perpetual":true,"product_uri":"…"}
+curl -i "http://localhost:8080/api/verify?token_id=123"
 ```
 
-Cüzdan-bazlı erişim (ürün yazılımından):
+RPC veya sözleşme adresi eksikse panel HTTP `503` ile şu yanıtı verir.
 
-```
-GET  /api/access?product_id=1          → { nonce, message }   (cüzdan imzalar)
-POST /api/access { product_id, message, signature }
-                                       → { valid, address, token_id }
+```json
+{"valid":false,"error":"chain not configured"}
 ```
 
-Hazır entegrasyon istemcileri: `/download/license.php` · `.py` · `.go` · `.cs`.
+Bu durumda `/admin/network` ayarlarına bak. Ağ yapılandırıldığında basılmış bir lisans için [API](app/Controllers/ApiController.php) `valid`, `token_id`, `product_id`, `owner`, `expiry`, `perpetual` ve `product_uri` alanlarını döndürür. `expiry = 0` süresiz lisansı belirtir. Yönetici sözleşmede süresiz bir lisansı da iptal edebilir. İptal edilince `valid` değeri `false` olur.
 
-## Mimari
+| Uygulamanın sorusu | Çağrı |
+| --- | --- |
+| Bu lisans numarası geçerli mi? | `GET /api/verify?token_id=123` |
+| Kullanıcı bu lisansın sahibi mi? | `GET /api/challenge?token_id=123` ile mesaj al. Cüzdana imzalatıp `token_id`, `message` ve `signature` alanlarını `POST /api/verify-owner` ile gönder. |
+| Bu cüzdanın ürün için geçerli bir lisansı var mı? | `GET /api/access?product_id=1` ile mesaj al. `product_id`, `message` ve `signature` alanlarını `POST /api/access` ile gönder. |
 
-| Katman | Görev |
-|---|---|
-| **Kontrat** (`contracts/LicenseNFT.sol`) | ERC-721 + EIP-712 lazy mint + expiry + revoke |
-| **Tarayıcı** (`public/assets/app.js`, ethers.js) | MetaMask: SIWE login, voucher imzası, redeem, transfer |
-| **PHP panel** (F3) | SIWE ecrecover, admin yönetimi, zincir okuma, `/api/verify` |
+Ürün erişimi için dönen `message` değerini değiştirmeden imzalat. Mesaj tek kullanımlık ve beş dakika geçerli. Başarılı yanıtta `valid`, `address` ve `token_id` bulunur. Lisans numarasını bilen herkes geçerlilik sorgusu yapabilir. Sahiplik gerektiren bir işlemde cüzdan kontrolünü de kullan.
 
-## Sınırlar (bilinen)
+[PHP entegrasyon örneğini](docs/php-integration.md) inceleyebilir veya kendi panelinden hazır istemciyi indirebilirsin. Panel, adresini `/download/license.php`, `/download/license.py`, `/download/license.go` ve `/download/license.cs` yollarından sunduğu istemcilere ekler.
 
-- SIWE tam EIP-4361 parse etmez; nonce + adres + imza doğrular.
-- "Lisanslarım" voucher tablosunu tarayıp `ownerOf` ile eşleştirir (event indexer
-  yok — büyük ölçekte `Transfer` event indexer / `eth_getLogs` cron gerekir).
-- Fiat ödeme (Stripe) akışı stub; kripto & ücretsiz satış çalışır.
-- Cihaz bağlama / anti-korsan yok.
+## Çalışma biçimi ve sınırlar
+
+- [Tarayıcı](public/assets/app.js) ethers.js ve MetaMask ile cüzdan girişini (SIWE), EIP-712 imzasını, basımı ve devri yürütür. PHP ve Fat-Free Framework imzaları doğrular, JSON-RPC üzerinden zinciri okur. Girişte adres, imza ve tek kullanımlık değer kontrol edilir. EIP-4361 iletisinin tüm alanları ayrıştırılmaz.
+- Varsayılan akışta imzayı yönetici cüzdanı verir. İsteğe bağlı `SIGNER_KEY` tanımlanırsa [mağaza siparişlerini sunucu imzalar](app/Lib/Vouchers.php). Bu seçim özel anahtarın sunucuda tutulmasını gerektirir.
+- [Lisanslarım](app/Controllers/LicenseController.php) ve ürün erişim kontrolü paneldeki lisans kayıtlarını tarayıp zincirdeki sahibi sorgular. Kayıtlar arttıkça daha fazla ağ sorgusu gerekebilir. Prototipte devir olaylarını izleyen bir indeksleyici, cihaz bağlama ve kopya koruması yok.
+
+<details>
+<summary>Panelin uyguladığı kontroller</summary>
+
+[Giriş noktası](public/index.php) yönetim, kurulum ve satın alma isteklerinde CSRF kontrolü yapar. Oturum çerezlerinde `HttpOnly` ve `SameSite=Lax` kullanılır, HTTPS algılandığında `Secure` etkinleşir. Yanıtlarda `X-Frame-Options`, `X-Content-Type-Options` ve `Referrer-Policy` bulunur. Varsayılan hata ayarı `DEBUG=0` değeridir.
+
+Giriş ve sahiplik mesajı isteyen uçlarda istek sınırı vardır. Süresi geçen mesaj kayıtları temizlenir. Panel parametreli SQL sorguları kullanır ve ürün görsellerinde SVG kabul etmez.
+
+</details>
 
 ## Lisans
 
